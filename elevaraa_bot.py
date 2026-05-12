@@ -9,6 +9,9 @@ import os
 import poplib
 import time
 import logging
+from flask import Flask
+import threading
+
 
 # ==========================================
 # إعداد نظام تسجيل الأخطاء (Logging)
@@ -788,6 +791,28 @@ def check_stock(message):
 # ==========================================
 # تشغيل البوت
 # ==========================================
+app = Flask(__name__)
+
+@app.route('/')
+def home():
+    return "Elevaraa Bot is running!"
+
+def run_bot():
+    # حذف أي Webhook قديم قبل بدء الـ Polling
+    try:
+        bot.remove_webhook()
+    except Exception as e:
+        logger.error(f"Error removing webhook: {e}")
+        
+    while True:
+        try:
+            logger.info("Bot polling started...")
+            bot.polling(none_stop=True, interval=0, timeout=20)
+        except Exception as e:
+            logger.error(f"Bot crashed! Error: {e}")
+            logger.info("Restarting in 10 seconds...")
+            time.sleep(10)
+
 if __name__ == '__main__':
     logger.info("Starting database initialization...")
     setup_database()
@@ -799,17 +824,10 @@ if __name__ == '__main__':
         logger.warning("Warning: TJAR_API_KEY is not set!")
     logger.info("=" * 40)
     
-    # حذف أي Webhook قديم قبل بدء الـ Polling
-    try:
-        bot.remove_webhook()
-    except Exception as e:
-        logger.error(f"Error removing webhook: {e}")
+    # تشغيل البوت في مسار خلفي (Thread)
+    threading.Thread(target=run_bot, daemon=True).start()
     
-    while True:
-        try:
-            logger.info("Bot polling started...")
-            bot.polling(none_stop=True, interval=0, timeout=20)
-        except Exception as e:
-            logger.error(f"Bot crashed! Error: {e}")
-            logger.info("Restarting in 10 seconds...")
-            time.sleep(10)
+    # تشغيل خادم Flask لاستقبال طلبات الاستضافة (مثل Render)
+    port = int(os.environ.get('PORT', 5000))
+    logger.info(f"Starting Flask server on port {port}")
+    app.run(host='0.0.0.0', port=port)
